@@ -19,6 +19,7 @@ Fotos kommen von beliebig vielen iPhones (gleicher Familien-Code), alle sehen de
 Online: https://weihnachten.inandoutliner.de/a4/
 
 - Druck: WIRmachenDRUCK Wandkalender A4 hoch, Wire-O. PDF mit 13 Seiten (Deckblatt + 12 Monate), 216 × 303 mm inkl. 3 mm Beschnitt (Endformat 210 × 297 mm), 300 dpi.
+- Spiralbindung oben: Die obersten 20 mm des Endformats bleiben frei von Schrift (blauer Streifen in der Vorschau, Warnung beim PDF). Ältere Seiten werden beim Laden einmal angepasst (`BIND_REV`). Fotos und Hintergründe dürfen drunter durchlaufen.
 - Nutzt `config.js` und `fonts/` aus dem Hauptordner und dieselbe Supabase-Tabelle `pages`; die Seiten heißen dort `a4-cover`, `a4-m01` … `a4-m12`, Fotos liegen unter `photos/a4/`.
 - Stile sind im A3-Raster entworfen und werden beim Anlegen auf A4 verkleinert (`toA4`).
 

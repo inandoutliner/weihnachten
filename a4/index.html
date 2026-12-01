@@ -213,8 +213,10 @@ const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 const MCOL = ['#bcd7ea', '#f4c6d0', '#cfe3b4', '#f9e09a', '#b9e0d2', '#ffd0a6', '#ffe36e', '#f7a98b', '#e6c79c', '#d9b38c', '#c9c2e6', '#e7b3b3'];
 const PAGES = ['cover', ...MONTHS.map((_, i) => 'm' + String(i + 1).padStart(2, '0'))];
 // Druck: WIRmachenDRUCK Wandkalender A4 hoch Wire-O: Datenformat 216 x 303 mm inkl. 3 mm Beschnitt, Endformat 210 x 297 mm,
-// 3 mm Sicherheitsabstand; oben sitzt die Bindung, dort ca. 12 mm frei lassen
-const W = 216, H = 303, BLEED = 3, SAFE = 3, BIND = 12;
+// 3 mm Sicherheitsabstand; oben sitzt die Spiralbindung: Die Druckerei markiert die obersten ca. 18 mm des Endformats
+// (Reklamation 25469405, Nov. 2026). Dort keine Schrift; Fotos und Hintergründe dürfen drunter durchlaufen.
+const W = 216, H = 303, BLEED = 3, SAFE = 3, BIND = 20;
+const BIND_REV = 2; // Stand der Bindungsregel; ältere Seiten werden beim Laden einmal angepasst
 const ID_PREFIX = 'a4-'; // eigene Seiten in derselben Datenbank wie der A3-Kalender
 // Schriften aus dem Font Collector (kommerziell, Google Fonts) plus drei Extras für Kommentare
 const FONTS = ['Sentient', 'Tilt Warp', 'Bricolage Grotesque', 'Space Grotesk', 'Syne', 'Unbounded', 'Big Shoulders Display', 'Bebas Neue', 'Anton', 'Archivo Black', 'Climate Crisis', 'Bagel Fat One', 'Krona One', 'Bungee', 'Monoton', 'Rubik Glitch', 'Rampart One', 'Silkscreen', 'Pixelify Sans', 'Handjet', 'Major Mono Display', 'Space Mono', 'Instrument Serif', 'Fraunces', 'Young Serif', 'Gloock', 'DM Serif Display', 'Bodoni Moda', 'Newsreader', 'Hanken Grotesk', 'Familjen Grotesk', 'Instrument Sans', 'Schibsted Grotesk', 'Onest', 'Gabarito', 'Geist', 'Inter Tight', 'Manrope', 'Sora', 'Outfit', 'Epilogue', 'Darker Grotesque', 'Archivo', 'Jonathan Hand', 'Comic Neue', 'Bangers', 'Caveat'];
@@ -335,6 +337,11 @@ function drawPage(g, page, opt) {
   opt = opt || {};
   g.save(); g.fillStyle = page.bg || '#fff'; g.fillRect(0, 0, W, H);
   for (const el of page.els) { g.save(); g.translate(el.x, el.y); g.rotate((el.rot || 0) * Math.PI / 180); drawEl(g, el, page, opt); g.restore(); }
+  if (!opt.print && !opt.faint) { // Bindungsbereich immer zeigen (nicht im Druck), so wie die Druckerei ihn markiert
+    g.fillStyle = 'rgba(140,205,240,.55)'; g.fillRect(0, 0, W, BLEED + BIND);
+    g.fillStyle = 'rgba(20,60,90,.75)'; g.font = '3.6px "Onest", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('Spiralbindung – hier keine Schrift', W / 2, BLEED + BIND - 3.5); g.textAlign = 'left';
+  }
   if (opt.guides) {
     g.lineWidth = 0.4; g.setLineDash([2, 2]); g.strokeStyle = 'rgba(226,57,44,.9)'; g.strokeRect(BLEED, BLEED, W - 2 * BLEED, H - 2 * BLEED);
     g.strokeStyle = 'rgba(0,56,255,.7)'; g.strokeRect(BLEED + SAFE, BLEED + BIND, W - 2 * (BLEED + SAFE), H - BLEED * 2 - BIND - SAFE); g.setLineDash([]);
@@ -434,12 +441,25 @@ function toA4(e) { // Maße aus dem A3-Entwurf auf A4 umrechnen
   if (e.pts) e.pts = e.pts.map((v) => v * K);
   return e;
 }
+/* Bindung: Texte und Kalendarium aus dem oberen Streifen schieben */
+const SCHRIFT = (e) => e.type === 'text' || e.type === 'cal';
+function topOf(e) { // Oberkante inkl. Drehung (Umriss-Rechteck)
+  const a = (e.rot || 0) * Math.PI / 180, h = e.type === 'text' ? Math.max(e.h || 0, e.size * 1.12) : (e.h || 0);
+  return e.y - (Math.abs(h * Math.cos(a)) + Math.abs(e.w * Math.sin(a))) / 2;
+}
+const BIND_Y = BLEED + BIND + 1; // 1 mm Luft unter dem Streifen
+const inBind = (e) => SCHRIFT(e) && topOf(e) < BIND_Y - 0.05;
+function clearBind(page) { // gibt zurück, ob etwas verschoben wurde
+  let moved = false;
+  for (const e of page.els) if (inBind(e)) { e.y += BIND_Y - topOf(e); moved = true; }
+  page.bindRev = BIND_REV; return moved;
+}
 function applyPreset(page, key, pid) {
   const m = pid === 'cover' ? -1 : +pid.slice(1) - 1, nm = m < 0 ? '2027' : MONTHS[m];
   const fresh = PRESETS[key].make(m, nm); fresh.els = fresh.els.filter(Boolean).map(toA4);
   const pool = [...new Set([...page.els.filter((e) => e.type === 'photo' && e.src).map((e) => e.src), ...(page.pool || [])])], srcs = [...pool];
   for (const e of fresh.els) if (e.type === 'photo' && srcs.length) e.src = srcs.shift();
-  return { ...fresh, preset: key, pool, last: page.last || null, edited: false };
+  const out = { ...fresh, preset: key, pool, last: page.last || null, edited: false }; clearBind(out); return out;
 }
 function defaultPage(pid) { return applyPreset({ els: [] }, pid === 'cover' ? 'titel' : ['polaroid', 'comic', 'paint', 'riso', 'collage', 'plakat'][(+pid.slice(1) - 1) % 6], pid); }
 
@@ -467,7 +487,7 @@ function renderMain() {
   }).join('')}
   <section class="scene dl">
     <h2>Ab in die Druckerei</h2>
-    <p>Ein PDF mit Deckblatt und allen zwölf Monaten (13 Seiten), A4 hoch, 216 × 303 mm mit 3 mm Beschnitt und 300 dpi, so wie WIRmachenDRUCK es für den Wandkalender A4 hoch mit Wire-O-Bindung will.</p>
+    <p>Ein PDF mit Deckblatt und allen zwölf Monaten (13 Seiten), A4 hoch, 216 × 303 mm mit 3 mm Beschnitt und 300 dpi, so wie WIRmachenDRUCK es für den Wandkalender A4 hoch mit Wire-O-Bindung will. Oben bleiben ca. 2 cm frei von Schrift (blauer Streifen = Spiralbindung).</p>
     <div class="btns"><button class="pill" id="pdfAll">Alles als PDF</button><button class="pill light" id="pngAll">Einzelne Bilder (PNG)</button></div>
     <div class="progress" id="progress"></div>
   </section>
@@ -525,7 +545,7 @@ function edRender() {
   if (!ED) return; const c = $('#ec'), g = c.getContext('2d'), S = ED.scale, dpr = window.devicePixelRatio || 1;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(S, 0, 0, S, EM * S, EM * S);
   g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 26 * dpr; g.shadowOffsetY = 8 * dpr; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.restore();
-  g.save(); g.globalAlpha = 0.22; drawPage(g, ED.page, { ppm: S }); g.restore(); // was übers Blatt hinausragt, blass zeigen
+  g.save(); g.globalAlpha = 0.22; drawPage(g, ED.page, { ppm: S, faint: true }); g.restore(); // was übers Blatt hinausragt, blass zeigen
   g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip(); drawPage(g, ED.page, { ppm: S, guides: ED.guides }); g.restore();
   const el = ED.page.els.find((e) => e.id === ED.sel);
   if (el && el.type === 'band' && !ED.bandMode) {
@@ -700,8 +720,9 @@ async function ensureFonts(pids) { await fontsCSS; const fs = new Set(['Onest', 
 async function waitImages(pids) { const srcs = new Set(); for (const p of pids) for (const e of pageOf(p).els) if (e.src) srcs.add(e.src); await Promise.all([...srcs].map((s) => new Promise((res) => { const i = imgs.get(s) || (img(s), imgs.get(s)); if (i.complete) return res(); i.addEventListener('load', res, { once: true }); i.addEventListener('error', res, { once: true }); setTimeout(res, 15000); }))); }
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function renderPrint(pid, dpi) { const ppm = dpi / 25.4, c = document.createElement('canvas'); c.width = Math.round(W * ppm); c.height = Math.round(H * ppm); const g = c.getContext('2d'); g.setTransform(ppm, 0, 0, ppm, 0, 0); fxCache.clear(); drawPage(g, pageOf(pid), { ppm, print: true }); return c; }
-async function exportPDF(pids) {
+async function exportPDF(pids, force) {
   const prog = $('#progress') || { textContent: '' }; if (ED) await flushSave();
+  if (!force) { await ensureFonts(pids); const bad = bindCheck(pids); if (bad.length) { const m = modal(`<h3>Schrift in der Spiralbindung</h3><p>Bei <b>${bad.join(', ')}</b> steht noch Schrift im blauen Streifen oben. Dort wird gelocht, die Druckerei reklamiert das.</p><div class="row"><button class="pill light" id="bindAny">Trotzdem PDF bauen</button><button class="pill" data-x>Erst ändern</button></div>`); $('#bindAny', m).onclick = () => { m.remove(); exportPDF(pids, true); }; return; } }
   if (!window.jspdf) { toast('PDF-Werkzeug lädt noch, gleich nochmal versuchen.'); return; }
   const dpi = 300; toast(`PDF wird gebaut (${dpi} dpi) …`, 4000);
   await ensureFonts(pids); await waitImages(pids);
@@ -736,10 +757,26 @@ function gate() { // Familien-Code, damit nur ihr schreiben könnt; wird gleich 
     if (saved) tryCode(saved).then(res, () => { ls.set('code', ''); ask(''); }); else ask('');
   });
 }
+async function migrateBind() { // einmal pro Seite: Schrift aus der Spiralbindung holen und speichern
+  await document.fonts.ready; const changedM = [];
+  const g = document.createElement('canvas').getContext('2d');
+  for (const pid of PAGES) {
+    const info = PAGESDATA[pid]; if (!info || !info.data || (info.data.bindRev || 0) >= BIND_REV) continue;
+    const d = info.data; for (const e of d.els) if (e.type === 'text' && !e.h) { try { e.h = textBox(g, e).h; } catch (x) {} }
+    if (clearBind(d)) changedM.push(pid === 'cover' ? 'Deckblatt' : MONTHS[+pid.slice(1) - 1]);
+    try { await api.savePage(pid, d, me); } catch (x) {}
+  }
+  if (changedM.length) modal(`<h3>Platz für die Spiralbindung</h3><p>Die Druckerei braucht oben ca. 2 cm frei von Schrift (der blaue Streifen). Überschriften und Kalendarien sind darum nach unten gerutscht bei: <b>${changedM.join(', ')}</b>.</p><p class="note">Bitte diese Seiten kurz anschauen: Wo eine Überschrift jetzt auf einem Foto liegt, Schrift kleiner machen oder das Foto etwas verschieben. Fotos und Hintergründe dürfen unter dem Streifen bleiben.</p><div class="row"><button class="pill" data-x>Alles klar</button></div>`);
+}
+function bindCheck(pids) { // Seiten, auf denen noch Schrift in der Bindung steht
+  const g = document.createElement('canvas').getContext('2d');
+  return pids.filter((pid) => pageOf(pid).els.some((e) => { if (e.type === 'text') { try { e.h = textBox(g, e).h; } catch (x) {} } return inBind(e); })).map((pid) => pid === 'cover' ? 'Deckblatt' : MONTHS[+pid.slice(1) - 1]);
+}
 async function start() {
   if (CFG.supabaseUrl && CFG.supabaseKey && window.supabase) { api = await gate(); }
   else { api = demoBackend(); $('#demoBadge').hidden = false; }
   try { PAGESDATA = await api.loadPages(); } catch (e) { toast('Laden ging nicht: ' + e.message + ' (Familien-Code richtig?)', 6000); if (!api.demo && /code|permission|denied|policy/i.test(e.message)) { ls.set('code', ''); } }
+  await migrateBind();
   renderMain();
   if (location.hash) setTimeout(() => { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }, 50);
   document.fonts.ready.then(() => { fxCache.clear(); thumbs(); });
