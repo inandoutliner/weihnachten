@@ -8,6 +8,8 @@ Online: https://weihnachten.inandoutliner.de (noch nicht aktiv)
 - `config.js` – Supabase-Adresse, öffentlicher Schlüssel, Anmeldeschluss
 - `fonts/` – Handschrift „Jonathan Hand“
 
+Druck: WIRmachenDRUCK A3 hoch, Wire-O. Oben die Spiralbindung: Die obersten 20 mm des Endformats bleiben frei von Schrift (blauer Streifen in der Vorschau, Warnung beim PDF, ältere Seiten werden beim Laden einmal angepasst). Gilt genauso für `a4/`.
+
 Daten (Kalenderseiten, Fotos, Wichtel-Teilnehmer) liegen in Supabase, nicht im Repo.
 Vor dem Start prüfen: E-Mail-Adressen der Teilnehmer dürfen nicht für jeden lesbar sein.
 
